@@ -1,0 +1,62 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      VECTOR_DB_PATH: /data/chroma
+      UPLOAD_DIR: /data/uploads
+      FRONTEND_URL: http://localhost:5173
+      BACKEND_URL: http://localhost:8000
+      BACKEND_WS_URL: ws://localhost:8000/query
+    ports:
+      - "8000:8000"
+    volumes:
+      - rag_data:/data
+    depends_on:
+      - redis
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    env_file:
+      - .env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      VECTOR_DB_PATH: /data/chroma
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - rag_data:/data
+    depends_on:
+      - redis
+      - backend
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_BACKEND_HTTP_URL: http://localhost:8000
+        VITE_BACKEND_WS_URL: ws://localhost:8000/query
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  rag_data:
+  redis_data:
